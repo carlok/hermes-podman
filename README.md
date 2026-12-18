@@ -9,7 +9,7 @@ restore, reboot survival and removal.
 
 | | |
 |---|---|
-| Image | `docker.io/nousresearch/hermes-agent:v0.21.6@sha256:55e192fba0cd4fde61142abbff5adeacff40efdb482ccd0ff877924bd274f909` |
+| Image | `docker.io/nousresearch/hermes-agent`, release tag **and** digest pinned in [compose.yaml](compose.yaml) |
 | Install path | `/srv/hermes-podman` (`BASE_DIR`) |
 | Runs as | your normal user, rootless; no sudo day to day |
 | Mode | `gateway run` only. No dashboard, no published ports, no browser tools |
@@ -76,9 +76,10 @@ Everything else:
 | `make restart` | `podman restart hermes` |
 | `make shell` | bash in the container as the `hermes` user |
 | `make verify` | full deployment check, exits non-zero on failure |
-| `make backup` | stops the container, writes `backups/hermes-data-<UTC time>-<tag>.tar.gz`, starts it again |
+| `make prepare` | checks free space, pulls the pinned image and prepares it while the old version keeps running |
+| `make backup` | stops the container, writes `backups/hermes-data-<UTC time>-<tag>.tar.gz`, starts it again; `SLIM=1` skips files that can be downloaded again |
 | `make restore ARCHIVE=backups/…` | replaces data/ from a backup (old data/ kept as `data.pre-restore-*`) |
-| `make upgrade` | lists releases; `make upgrade VERSION=vX.Y.Z` backs up, re-pins, recreates ([docs/UPGRADE.md](docs/UPGRADE.md)) |
+| `make upgrade` | lists releases; `make upgrade VERSION=vX.Y.Z` prepares the image, backs up, re-pins, recreates ([docs/UPGRADE.md](docs/UPGRADE.md)) |
 | `make uninstall` | removes container, images, Quadlet unit; `PURGE=1` also deletes data ([docs/UNINSTALL.md](docs/UNINSTALL.md)) |
 
 Reconfigure later (e.g. add a platform): `make down && ./scripts/first-setup.sh && make up`.
@@ -121,9 +122,10 @@ scripts/lib.sh            shared helpers (image ref is read from compose.yaml)
 scripts/preflight.sh      read-only report; stops if an old Hermes install is found
 scripts/first-setup.sh    one-time wizard wrapper; creates data/ with the right owner
 scripts/disable-browser-tools.sh  strips browser/computer_use toolsets from config.yaml
-scripts/backup.sh         stop, tar data/, start
+scripts/prepare.sh        check disk space, pull the image, create its UID-shifted copy
+scripts/backup.sh         stop, tar data/, start (SLIM=1: skip re-downloadable files)
 scripts/restore.sh        restore into data/ or into a scratch directory
-scripts/upgrade.sh        list releases / re-pin tag+digest via skopeo, back up, recreate
+scripts/upgrade.sh        list releases / prepare image, back up, re-pin tag+digest, recreate
 scripts/uninstall.sh      remove what this project created
 scripts/verify.sh         deployment checks (used by make verify and CI)
 scripts/lint.sh           static checks of the hard rules (used by CI)
@@ -140,19 +142,20 @@ CI (`.github/workflows/ci.yml`) runs on a fresh GitHub-hosted Ubuntu 26.04 VM
 as a non-root user and checks, on every push and weekly (first green 26.04 run:
 [38044574602](https://github.com/carlok/hermes-podman/actions/runs/38044574602); the earlier 24.04 runs were also green):
 
-- the pinned digest still matches the `v0.21.6` tag on Docker Hub;
+- the pinned digest still matches the pinned tag on Docker Hub;
 - no `ports:`, `entrypoint:`, `init:`, `shm_size` or dashboard anywhere; shellcheck;
 - `first-setup.sh --non-interactive`, `make up`, then `verify.sh`: container
   running, PID 1 is `s6-svscan`, the gateway's s6 service up and running as
 (named `gateway-default` up to v0.22.x, `profile-gateways` from v1.0.0 — `verify` probes for
 either and prints which one the image uses) and
-  `hermes`, `hermes --version` = `v0.21.6`, no published ports, every file in
+  `hermes`, `hermes --version` = the pinned tag, no published ports, every file in
   `data/` owned by the host user, browser/computer_use toolsets off;
 - killing the gateway process: s6 restarts it;
 - `podman stop` + restart of the user's systemd manager: `podman-restart.service`
   brings the container back;
 - the Quadlet unit starts the same container and comes back the same way;
-- backup, restore into a scratch directory, full restore into data/;
+- `make prepare` refuses when the disk is too small, and leaves the image ready to start;
+- backup, restore into a scratch directory, full restore into data/, slim backup and restore;
 - `upgrade.sh` lists releases, refuses `latest`, is a no-op on the current pin;
 - `uninstall.sh` with `PURGE=1` leaves no container, image, unit or data.
 
@@ -168,7 +171,7 @@ Not verifiable in CI, so **unverified** until you do it on your VM:
   the next real reboot brought the container back ~20 s in, unchanged. CI cannot see this: it
   restarts `user@UID.service`, not the kernel (docs/BOOT.md);
 - a real **upgrade to a different version** (CI only exercises the same-version path,
-  to avoid a second 3 GB pull);
+  to avoid pulling a second multi-GB image);
 - messaging platforms actually connecting (needs your tokens).
 
 Suggested first-day check on the VM: `make setup`, `make up`, `make verify`,
@@ -179,6 +182,8 @@ Suggested first-day check on the VM: `make setup`, `make up`, `make verify`,
 | Symptom | Cause / fix |
 |---|---|
 | `make up` says data/ is not initialised | run `make setup` first |
+| `Not enough free space for …`, or `no space left on device` when a new version starts | each image is stored twice; see "Disk space" in [docs/UPGRADE.md](docs/UPGRADE.md) |
+| `make verify` prints `wait: gateway not started yet` | normal on the first boot of a new version, which migrates config and installs plugins first; it waits up to 5 minutes |
 | `pasta: …` / `slirp4netns failed` at start | rootless network helper missing; `sudo apt-get install passt` (Podman 5 default) |
 | `Error: --userns and --pod cannot be set together` | podman-compose ≥ 1.1 puts services in a pod; keep `x-podman: in_pod: false` in compose.yaml |
 | `keep-id: unknown option uid` | Podman older than 4.3; use Ubuntu 26.04 (or 24.04) |
