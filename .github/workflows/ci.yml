@@ -79,10 +79,17 @@ jobs:
         working-directory: ${{ env.BASE_DIR }}
         run: |
           S=/package/admin/s6/command/s6-svstat
-          old="$(podman exec hermes $S -p /run/service/gateway-default)"
+          # v0.22.x calls the gateway slot gateway-default; v1.0.0 renamed it profile-gateways.
+          slot=""
+          for cand in profile-gateways gateway-default; do
+            if podman exec hermes test -d "/run/service/$cand"; then slot="/run/service/$cand"; break; fi
+          done
+          echo "gateway slot: $slot"
+          [ -n "$slot" ]
+          old="$(podman exec hermes $S -p "$slot")"
           podman exec hermes kill "$old"
           sleep 10
-          new="$(podman exec hermes $S -p /run/service/gateway-default)"
+          new="$(podman exec hermes $S -p "$slot")"
           echo "gateway pid $old -> $new"
           [ "$new" != "$old" ] && [ "$new" -gt 0 ]
 

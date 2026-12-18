@@ -108,6 +108,7 @@ never caught in CI. A real reboot on a real host is the only honest test; after 
 
 A fast boot also exposed a second, smaller trap: `verify.sh` used to grep `podman logs` for the
 gateway banner with no time bound (podman's log stream persists across restarts, so a banner
-from the *previous* start satisfied it) and then probed `/run/service/gateway-default` exactly
+from the *previous* start satisfied it) and then probed the gateway's service slot
+(`/run/service/gateway-default` then, `/run/service/profile-gateways` from v1.0.0) exactly
 once. It now scopes the banner to the current container start (`podman logs --since`) and waits
 up to 60 s for the s6 slot.
