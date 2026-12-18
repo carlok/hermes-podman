@@ -1,7 +1,9 @@
 #!/usr/bin/env bash
 # Upgrade (or downgrade) the pinned Hermes version.
 #   scripts/upgrade.sh                 # show current version and available releases
-#   scripts/upgrade.sh v0.21.7         # back up, pin tag+digest, pull, recreate
+#   scripts/upgrade.sh v0.21.7         # prepare image, back up, re-pin, recreate
+# The image is pulled and prepared first, while the old version keeps running:
+# if it does not fit on the disk, nothing is stopped or re-pinned.
 # The digest is looked up with skopeo, never typed by hand. compose.yaml is
 # edited in place; commit it afterwards (see docs/UPGRADE.md).
 # shellcheck source=scripts/lib.sh
@@ -46,11 +48,12 @@ new="$REPO:$target@$digest"
 echo "Target:  $new"
 [ "$new" = "$current" ] && { echo "Already pinned to this image."; exit 0; }
 
+prepare_image "$new"
+
 if [ -d "$DATA_DIR" ]; then
     "$REPO_DIR/scripts/backup.sh"
 fi
 
-podman pull "$new" >/dev/null
 sed -i "s|^\([[:space:]]*image:[[:space:]]*\).*|\1$new|" "$REPO_DIR/compose.yaml"
 sed -i "s|^Image=.*|Image=$new|" "$REPO_DIR/deploy/hermes.container"
 

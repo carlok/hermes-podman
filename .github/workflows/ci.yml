@@ -61,6 +61,20 @@ jobs:
         working-directory: ${{ env.BASE_DIR }}
         run: ./scripts/preflight.sh
 
+      - name: Prepare refuses a disk that is too small, then prepares the image
+        working-directory: ${{ env.BASE_DIR }}
+        run: |
+          . scripts/lib.sh
+          # "! cmd" does not trip errexit, so test refusals with if.
+          if HERMES_SPACE_MARGIN_MB=100000000 ./scripts/prepare.sh; then echo "should have refused"; exit 1; fi
+          if podman image exists "$(image_ref)"; then echo "pulled despite refusing"; exit 1; fi
+          df -Pm /
+          make prepare
+          df -Pm /
+          [ "$(image_has_shifted_copy "$(image_ref)")" = yes ]
+          [ "$(image_space_needed_mb "$(image_ref)")" = 0 ]
+          [ -z "$(podman ps -aq)" ]
+
       - name: First setup (non-interactive, no API keys)
         working-directory: ${{ env.BASE_DIR }}
         run: |
@@ -123,6 +137,19 @@ jobs:
           test -e data.pre-restore-*/memories/ci-marker.txt
           make up
           sleep 20
+          ./scripts/verify.sh
+
+      - name: Slim backup restores to a working deployment
+        working-directory: ${{ env.BASE_DIR }}
+        run: |
+          make backup SLIM=1
+          a="$(ls -1t backups/*-slim.tar.gz | sed -n 1p)"
+          tar -tzf "$a" > /tmp/slim.lst
+          grep -qx 'data/config.yaml' /tmp/slim.lst
+          if grep -E '^data/(installs|cache/uv|\.rustup)/' /tmp/slim.lst; then echo "slim backup has excluded files"; exit 1; fi
+          make down
+          YES=1 ./scripts/restore.sh "$a"
+          make up
           ./scripts/verify.sh
 
       - name: Upgrade script (list releases, refuse moving tags, no-op on same pin)

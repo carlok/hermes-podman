@@ -17,8 +17,7 @@ ensure_env_file
 # so a plain mkdir gives the right ownership; no chown or :U needed.
 ensure_data_dir
 
-echo "Pulling $(image_ref) ..."
-podman pull "$(image_ref)" >/dev/null
+prepare_image "$(image_ref)"
 
 tty_opts=()
 [ -t 0 ] && tty_opts=(-it)

@@ -35,19 +35,23 @@ case "$ver" in *"Hermes Agent $want "*) ok "version: $ver" ;; *) fail "version '
 #   - podman's log stream persists across container restarts, so a banner from the PREVIOUS
 #     start satisfies a naive grep: scope the check to this container start;
 #   - s6 needs a moment to bring the slot up, so probe it in a loop instead of once.
+# The first boot of a new version also migrates config and installs plugins before the gateway
+# starts (about 2m20s for v0.22.5 -> v1.0.7), so allow 5 minutes, but stop if the container dies.
 started="$(podman inspect -f '{{.State.StartedAt}}' "$CONTAINER" 2>/dev/null || true)"
 since=""
 if [ -n "$started" ]; then
     # "2026-10-10 18:02:51.123456789 +0000 UTC" -> "2026-10-10T18:02:51Z"
     since="$(printf '%s' "$started" | awk '{print $1"T"$2"Z"}' | sed 's/\.[0-9]*Z$/Z/')"
 fi
-for _ in $(seq 1 30); do
+for i in $(seq 1 150); do
     if [ -n "$since" ]; then
         logs="$(podman logs --since "$since" "$CONTAINER" 2>&1 || true)"
     else
         logs="$(podman logs "$CONTAINER" 2>&1 || true)"
     fi
     grep -qF 'Hermes Gateway Starting' <<<"$logs" && break
+    is_running || fail "container $CONTAINER stopped while waiting for the gateway; see podman logs"
+    [ "$i" != 15 ] || echo "wait: gateway not started yet; a first boot can take a few minutes"
     sleep 2
 done
 grep -qF 'Hermes Gateway Starting' <<<"$logs" \

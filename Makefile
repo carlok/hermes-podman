@@ -8,7 +8,7 @@ COMPOSE ?= podman-compose
 COMPOSE_FILES = -f compose.yaml $(if $(wildcard compose.override.yaml),-f compose.override.yaml)
 C := hermes
 
-.PHONY: help setup up down restart logs shell chat status verify upgrade backup restore uninstall
+.PHONY: help setup up down restart logs shell chat status verify prepare upgrade backup restore uninstall
 
 help:
 	@echo "make setup      one-time: create data/ and run the Hermes setup wizard"
@@ -20,8 +20,9 @@ help:
 	@echo "make chat       interactive 'hermes chat' inside the running container"
 	@echo "make status     container state, version, ports, gateway status"
 	@echo "make verify     run all deployment checks (used by CI)"
+	@echo "make prepare    pull the pinned image and check disk space, without downtime"
 	@echo "make upgrade    list releases; make upgrade VERSION=vX.Y.Z to switch"
-	@echo "make backup     stop, tar data/ into backups/, start again"
+	@echo "make backup     stop, tar data/ into backups/, start again (SLIM=1 skips re-downloadable files)"
 	@echo "make restore    ARCHIVE=backups/<file>.tar.gz restore into data/"
 	@echo "make uninstall  remove container/images (PURGE=1 also deletes data/)"
 
@@ -33,6 +34,7 @@ setup:
 
 up: .env
 	@test -f data/config.yaml || { echo "data/ is not initialised; run 'make setup' first."; exit 1; }
+	./scripts/prepare.sh
 	$(COMPOSE) $(COMPOSE_FILES) up -d
 
 down:
@@ -59,6 +61,9 @@ status:
 
 verify:
 	./scripts/verify.sh
+
+prepare:
+	./scripts/prepare.sh
 
 upgrade:
 	./scripts/upgrade.sh $(VERSION)
