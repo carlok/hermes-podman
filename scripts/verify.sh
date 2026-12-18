@@ -54,14 +54,26 @@ grep -qF 'Hermes Gateway Starting' <<<"$logs" \
     || fail "gateway start banner not in podman logs${since:+ since $since} (this container start)"
 ok "podman logs show the gateway starting under s6 (this start)"
 SVSTAT=/package/admin/s6/command/s6-svstat
+# The gateway's supervised slot was renamed upstream in v1.0.0: `gateway-default` in v0.22.x,
+# `profile-gateways` from v1.0.0. Probe for either, so a pin bump does not need this script edited
+# to stay verifiable, and say which one this image uses.
+GW_SERVICE=""
+for cand in profile-gateways gateway-default; do
+    if podman exec "$CONTAINER" test -d "/run/service/$cand" 2>/dev/null; then
+        GW_SERVICE="$cand"
+        break
+    fi
+done
+[ -n "$GW_SERVICE" ] || fail "no s6 gateway slot under /run/service (looked for profile-gateways, gateway-default)"
+ok "s6 gateway slot: $GW_SERVICE"
 st=""
 for _ in $(seq 1 30); do
-    st="$(podman exec "$CONTAINER" "$SVSTAT" /run/service/gateway-default 2>&1 || true)"
+    st="$(podman exec "$CONTAINER" "$SVSTAT" "/run/service/$GW_SERVICE" 2>&1 || true)"
     case "$st" in up*) break ;; esac
     sleep 2
 done
-case "$st" in up*) ok "s6 service gateway-default: $st" ;; *) fail "gateway-default not up under s6 after 60s: $st" ;; esac
-gpid="$(podman exec "$CONTAINER" "$SVSTAT" -p /run/service/gateway-default)"
+case "$st" in up*) ok "s6 service $GW_SERVICE: $st" ;; *) fail "$GW_SERVICE not up under s6 after 60s: $st" ;; esac
+gpid="$(podman exec "$CONTAINER" "$SVSTAT" -p "/run/service/$GW_SERVICE")"
 guser="$(podman exec "$CONTAINER" ps -o user= -p "$gpid" | tr -d ' ')"
 [ "$guser" = hermes ] || fail "gateway runs as '$guser', expected hermes"
 ok "gateway pid $gpid runs as hermes (host: $(podman top "$CONTAINER" huser,pid | awk -v p="$gpid" '$2==p{print $1}'))"

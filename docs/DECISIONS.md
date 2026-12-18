@@ -63,7 +63,8 @@ The image entrypoint `/opt/hermes/docker/entrypoint-dispatch.sh` execs
 s6-overlay's `/init` only when it is PID 1; otherwise it falls back to an
 unsupervised mode. So `compose.yaml` and the Quadlet unit keep the image
 entrypoint and never add `init: true` / `--init`. Observed: PID 1 is
-`s6-svscan`, the gateway runs as the s6 service `gateway-default`, and killing
+`s6-svscan`, the gateway runs as an s6 service (`gateway-default` in v0.22.x, `profile-gateways`
+from v1.0.0), and killing
 the gateway process makes s6 start a new one within seconds (tested in CI).
 
 ## The rootless UID problem, and how it was solved

@@ -143,7 +143,9 @@ as a non-root user and checks, on every push and weekly (first green 26.04 run:
 - the pinned digest still matches the `v0.21.6` tag on Docker Hub;
 - no `ports:`, `entrypoint:`, `init:`, `shm_size` or dashboard anywhere; shellcheck;
 - `first-setup.sh --non-interactive`, `make up`, then `verify.sh`: container
-  running, PID 1 is `s6-svscan`, `gateway-default` s6 service up and running as
+  running, PID 1 is `s6-svscan`, the gateway's s6 service up and running as
+(named `gateway-default` up to v0.22.x, `profile-gateways` from v1.0.0 — `verify` probes for
+either and prints which one the image uses) and
   `hermes`, `hermes --version` = `v0.21.6`, no published ports, every file in
   `data/` owned by the host user, browser/computer_use toolsets off;
 - killing the gateway process: s6 restarts it;
